@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Card Catalogue</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="https://unpkg.com/tesseract.js@5/dist/tesseract.min.js"></script>
+  </head>
+  <body>
+    <main class="shell">
+      <section class="hero panel">
+        <div>
+          <p class="eyebrow">Card catalogue</p>
+          <h1>Search, upload, and fix cards without leaving the page.</h1>
+          <p class="lede">
+            Drop in PNGs, let the browser extract the text, then polish the result before saving to Supabase.
+          </p>
+        </div>
+        <div class="hero-stats">
+          <div>
+            <span id="card-count" class="stat-value">0</span>
+            <span class="stat-label">cards loaded</span>
+          </div>
+          <div>
+            <span id="upload-count" class="stat-value">0</span>
+            <span class="stat-label">queued imports</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="toolbar panel">
+        <label class="field search">
+          <span>Search name or description</span>
+          <input id="search" type="search" placeholder="Try 'frog', 'shuffle', or 'field owner'" />
+        </label>
+        <label class="field">
+          <span>Type</span>
+          <select id="type-filter">
+            <option value="all">All types</option>
+            <option value="action">Action</option>
+            <option value="creature">Creature</option>
+            <option value="field">Field</option>
+          </select>
+        </label>
+        <label class="field range">
+          <span>Max cost <strong id="cost-label">40</strong></span>
+          <input id="cost-filter" type="range" min="0" max="40" value="40" />
+        </label>
+        <label class="field range">
+          <span>Max speed <strong id="speed-label">8</strong></span>
+          <input id="speed-filter" type="range" min="0" max="8" value="8" />
+        </label>
+      </section>
+
+      <section class="layout">
+        <section class="panel catalog-panel">
+          <div class="section-head">
+            <div>
+              <p class="eyebrow">Catalogue</p>
+              <h2>Browse the library</h2>
+            </div>
+            <button id="reload" class="ghost">Refresh</button>
+          </div>
+          <div id="catalog-status" class="status"></div>
+          <div id="cards" class="grid"></div>
+        </section>
+
+        <aside class="panel import-panel">
+          <div class="section-head stacked">
+            <div>
+              <p class="eyebrow">Import</p>
+              <h2>Drop PNGs here</h2>
+            </div>
+            <p class="muted">OCR runs locally in your browser first, then the saved card goes to Supabase through the Vercel function.</p>
+          </div>
+          <label id="dropzone" class="dropzone">
+            <input id="file-input" type="file" accept="image/png,image/jpeg" multiple />
+            <span>Drag files here or click to choose them</span>
+            <small>Bulk uploads are fine. Each image gets its own editable draft.</small>
+          </label>
+          <div class="section-head upload-head">
+            <div>
+              <p class="eyebrow">Queue</p>
+              <h3 id="queue-title">No drafts yet</h3>
+            </div>
+            <button id="clear-queue" class="ghost">Clear</button>
+          </div>
+          <div id="queue" class="queue"></div>
+        </aside>
+      </section>
+    </main>
+
+    <dialog id="card-dialog" class="dialog">
+      <form method="dialog" class="dialog-inner">
+        <header>
+          <div>
+            <p class="eyebrow">Card editor</p>
+            <h3 id="dialog-title">Edit card</h3>
+          </div>
+          <button id="close-dialog" class="ghost" value="cancel">Close</button>
+        </header>
+        <div class="dialog-body">
+          <img id="dialog-image" alt="Card preview" />
+          <div class="dialog-fields">
+            <label class="field"><span>Name</span><input id="edit-name" type="text" /></label>
+            <label class="field"><span>Cost</span><input id="edit-cost" type="number" min="0" step="1" /></label>
+            <label class="field"><span>Speed</span><input id="edit-speed" type="number" min="0" step="1" /></label>
+            <label class="field"><span>Type</span>
+              <select id="edit-type">
+                <option value="action">Action</option>
+                <option value="creature">Creature</option>
+                <option value="field">Field</option>
+              </select>
+            </label>
+            <label class="field"><span>Description</span><textarea id="edit-description" rows="7"></textarea></label>
+          </div>
+        </div>
+        <footer class="dialog-actions">
+          <button id="delete-card" type="button" class="danger">Delete</button>
+          <button id="save-card" type="button" class="primary">Save changes</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <template id="card-template">
+      <article class="card">
+        <div class="card-top">
+          <div>
+            <h3 class="card-name"></h3>
+            <p class="card-type"></p>
+          </div>
+          <div class="card-meta">
+            <span class="card-cost"></span>
+            <span class="card-speed"></span>
+          </div>
+        </div>
+        <img class="card-image" alt="Card art" loading="lazy" />
+        <p class="card-description"></p>
+        <footer class="card-footer">
+          <button class="ghost edit-card" type="button">Edit</button>
+        </footer>
+      </article>
+    </template>
+
+    <template id="queue-template">
+      <section class="draft">
+        <div class="draft-head">
+          <img class="draft-image" alt="Draft preview" loading="lazy" />
+          <div>
+            <h3 class="draft-name"></h3>
+            <p class="draft-meta"></p>
+          </div>
+        </div>
+        <div class="draft-grid">
+          <label class="field"><span>Name</span><input class="draft-input draft-name-input" type="text" /></label>
+          <label class="field"><span>Cost</span><input class="draft-input draft-cost-input" type="number" min="0" step="1" /></label>
+          <label class="field"><span>Speed</span><input class="draft-input draft-speed-input" type="number" min="0" step="1" /></label>
+          <label class="field"><span>Type</span>
+            <select class="draft-input draft-type-input">
+              <option value="action">Action</option>
+              <option value="creature">Creature</option>
+              <option value="field">Field</option>
+            </select>
+          </label>
+          <label class="field full"><span>Description</span><textarea class="draft-input draft-description-input" rows="5"></textarea></label>
+        </div>
+        <div class="draft-actions">
+          <button type="button" class="ghost draft-scan">Re-scan</button>
+          <button type="button" class="primary draft-save">Save card</button>
+        </div>
+      </section>
+    </template>
+
+    <div id="toast" class="toast"></div>
+    <script src="app.js"></script>
+  </body>
+</html>
